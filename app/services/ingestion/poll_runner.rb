@@ -121,7 +121,9 @@ module Ingestion
         Log.warn("ingest.rejected", github_event_id: r.github_event_id, reason: r.reason)
       end
 
-      store_raw(run, events, ok, malformed)
+      # Zip so each raw event travels with its own result: events rejected
+      # before an id was parsed have no key to be matched back on.
+      store_raw(run, events.zip(results))
       persisted = Persister.new(run).call(ok)
 
       run.update!(
@@ -139,21 +141,26 @@ module Ingestion
     end
 
     # Raw is retained for PushEvents only -- retaining the whole firehose is
-    # unbounded growth for no audit value. Malformed events ARE retained: audit
-    # matters most exactly when parsing failed.
-    def store_raw(run, events, ok, malformed)
-      wanted = (ok.map(&:github_event_id) + malformed.map(&:github_event_id)).compact.to_set
-      reasons = malformed.index_by(&:github_event_id)
+    # unbounded growth for no audit value. Malformed events ARE retained,
+    # including those whose id never parsed: audit matters most exactly when
+    # parsing failed. Those rows carry a NULL id, which the partial unique
+    # index tolerates.
+    def store_raw(run, pairs)
       now = Time.current
-      rows = events.filter_map do |e|
-        id = e["id"].to_s.match?(/\A\d+\z/) ? e["id"].to_i : nil
-        next unless id && wanted.include?(id)
-        { github_event_id: id, event_type: e["type"].to_s, payload: e,
-          payload_bytes: JSON.generate(e).bytesize,
-          status: reasons.key?(id) ? "rejected" : "accepted",
-          rejection_reason: reasons[id]&.reason,
+      rows = pairs.filter_map do |event, result|
+        next if result.reason == "not_a_push_event"
+        rejected = !result.ok?
+        { github_event_id: result.github_event_id,
+          event_type: event.is_a?(Hash) ? event["type"].to_s : "",
+          payload: event, payload_bytes: event.to_json.bytesize,
+          status: rejected ? "rejected" : "accepted",
+          rejection_reason: rejected ? result.reason : nil,
           received_at: now, ingestion_run_id: run.id, created_at: now, updated_at: now }
-      end.uniq { |r| r[:github_event_id] }
+      end
+
+      # Only rows WITH an id can collide; id-less ones are always kept.
+      identified, anonymous = rows.partition { |r| r[:github_event_id] }
+      rows = identified.uniq { |r| r[:github_event_id] } + anonymous
       return if rows.empty?
       RawEvent.insert_all(rows, unique_by: :index_raw_events_on_github_event_id)
     end

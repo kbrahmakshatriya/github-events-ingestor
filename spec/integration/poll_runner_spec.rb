@@ -3,19 +3,7 @@ require "rails_helper"
 # Drives a full cycle through a scripted transport. The point of every example
 # below is the same: NO exception escapes, and the run is always recorded.
 RSpec.describe Ingestion::PollRunner do
-  # Minimal scripted client -- returns the next queued Github::Response per call.
-  class ScriptedClient
-    attr_reader :calls
-    def initialize(responses) = (@responses = responses; @calls = 0)
-    def public_events(**) = (@calls += 1; @responses.shift || raise("no scripted response"))
-    def user(_) = Github::Response.new(status: 404, body: {}, rate_limit: snap)
-    def search(_, ids) = Github::Response.new(status: 200, rate_limit: snap("search"),
-                                              body: { "items" => [] })
-    def snap(res = "core") = Github::RateLimitSnapshot.new(
-      headers: { "x-ratelimit-limit" => "60", "x-ratelimit-remaining" => "50",
-                 "x-ratelimit-reset" => 1.hour.from_now.to_i.to_s,
-                 "x-ratelimit-resource" => res }, status: 200)
-  end
+  # ScriptedClient lives in spec/support/scripted_client.rb.
 
   def response(status:, body: nil, headers: {}, etag: nil, poll_interval: 60)
     Github::Response.new(status: status, body: body, etag: etag, poll_interval: poll_interval,
@@ -97,6 +85,36 @@ RSpec.describe Ingestion::PollRunner do
     expect(run).to have_attributes(push_events_persisted: 3, malformed_skipped: 1)
     # Audit matters most exactly when parsing failed.
     expect(RawEvent.rejected.sole.rejection_reason).to eq("payload_not_a_hash")
+  end
+
+  # Regression: these were keyed by a parsed id, so the events whose ids failed
+  # to parse -- precisely the ones audit needs -- were silently dropped.
+  it "retains malformed events even when their id could not be parsed" do
+    body = events(1) +
+           [ build_push_event_payload(id: 1).merge("id" => "not-a-number"), "total garbage" ]
+    run = run_with(response(status: 200, body: body, headers: rate_limit_headers))
+
+    expect(run).to have_attributes(push_events_persisted: 1, malformed_skipped: 2)
+
+    anonymous = RawEvent.where(github_event_id: nil)
+    expect(anonymous.count).to eq(2)
+    expect(anonymous.pluck(:rejection_reason))
+      .to contain_exactly("missing_or_non_numeric_event_id", "event_not_a_hash")
+    expect(anonymous.map(&:payload)).to include("total garbage")
+  end
+
+  it "keeps every id-less event rather than collapsing them into one row" do
+    body = [ "garbage one", "garbage two", "garbage three" ]
+    run_with(response(status: 200, body: body, headers: rate_limit_headers))
+
+    expect(RawEvent.where(github_event_id: nil).count).to eq(3)
+  end
+
+  it "still de-duplicates the events that DO have ids" do
+    body = events(1) + events(1)   # the same event twice on one page
+    run_with(response(status: 200, body: body, headers: rate_limit_headers))
+
+    expect(RawEvent.count).to eq(1)
   end
 
   it "records a failure without raising when the body is not an array" do
