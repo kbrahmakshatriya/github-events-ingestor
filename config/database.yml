@@ -1,0 +1,27 @@
+# Solid Queue gets its own logical database on the same Postgres container:
+# keeps high-churn queue tables out of schema.rb, costs zero extra containers.
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS", 5) %>
+  host: <%= ENV.fetch("DATABASE_HOST", "localhost") %>
+  username: <%= ENV.fetch("DATABASE_USER", "postgres") %>
+  password: <%= ENV.fetch("DATABASE_PASSWORD", "postgres") %>
+
+development: &multi
+  primary:
+    <<: *default
+    database: <%= ENV.fetch("DATABASE_NAME", "gh_events_ingestor") %>
+  queue:
+    <<: *default
+    database: <%= ENV.fetch("DATABASE_NAME", "gh_events_ingestor") %>_queue
+    migrations_paths: db/queue_migrate
+
+production: *multi
+
+# Test uses ActiveJob's :test adapter (perform_enqueued_jobs), so no queue
+# database is needed -- one less thing for `docker compose run --rm test` to set up.
+test:
+  primary:
+    <<: *default
+    database: <%= ENV.fetch("DATABASE_NAME", "gh_events_ingestor_test") %>

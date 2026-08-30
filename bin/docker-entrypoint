@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Wait for Postgres. This is redundant with the compose healthcheck, but
+# `docker compose run` on a cold machine can still win the race.
+if [ -n "${DATABASE_HOST:-}" ]; then
+  tries=0
+  until pg_isready -h "$DATABASE_HOST" -U "${DATABASE_USER:-postgres}" -q; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 60 ]; then
+      echo '{"event":"boot.db_unreachable","host":"'"$DATABASE_HOST"'"}' >&2
+      exit 1
+    fi
+    echo '{"event":"boot.waiting_for_db","host":"'"$DATABASE_HOST"'"}'
+    sleep 1
+  done
+fi
+
+# NOTE: deliberately no `db:prepare` here, unlike Rails' generated entrypoint.
+# Migrations belong to the one-shot `migrate` service so `web` and `jobs` can
+# never race each other applying the same migration. See DESIGN.md.
+exec "$@"

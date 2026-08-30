@@ -1,0 +1,12 @@
+.git
+.gitignore
+log/*
+tmp/*
+!tmp/pids
+!tmp/pids/.keep
+storage/*
+.env
+*.md
+!README.md
+spec/reports
+coverage

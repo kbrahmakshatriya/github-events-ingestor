@@ -1,0 +1,17 @@
+/.bundle
+/log/*
+!/log/.keep
+/tmp/*
+!/tmp/.keep
+!/tmp/pids
+/tmp/pids/*
+!/tmp/pids/.keep
+/storage/*
+!/storage/.keep
+/public/assets
+.env
+.env.*
+!.env.example
+/spec/examples.txt
+/coverage
+.DS_Store
