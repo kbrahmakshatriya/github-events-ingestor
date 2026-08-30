@@ -8,8 +8,9 @@ module Ingestion
   # Solid Queue do with their own output.
   #
   # Vocabulary: poll.tick, poll.skipped, poll.request, poll.not_modified,
-  # poll.failed, ingest.batch, ingest.rejected, enrich.batch, enrich.fetched,
-  # enrich.deferred, enrich.not_found, enrich.sweep, budget.denied,
+  # poll.failed, poll.unexpected_response, ingest.batch, ingest.rejected,
+  # enrich.batch, enrich.fetched, enrich.deferred, enrich.not_found,
+  # enrich.abandoned, enrich.search_failed, enrich.sweep, budget.denied,
   # github.rate_limited, prune.completed.
   module Log
     module_function

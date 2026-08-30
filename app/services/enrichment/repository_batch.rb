@@ -35,8 +35,12 @@ module Enrichment
           apply(repo, item)
           applied += 1
         else
-          # Missing from Search -> fall back to the core detail lane later.
-          repo.record_enrichment!(status: "pending", due_in: 0.seconds)
+          # Absent from Search (deleted, renamed, or private). There is no core
+          # detail lane for repositories, so retrying immediately would re-claim
+          # the same row every sweep forever -- and `seen_count DESC` ordering
+          # puts the busiest dead repo at the head of the queue. Back off, and
+          # give up after MAX_FETCH_ATTEMPTS like the actor lane does.
+          miss(repo)
         end
       end
       Ingestion::Log.info("enrich.batch", lane: "repository", requested: repositories.size,
@@ -45,6 +49,20 @@ module Enrichment
     end
 
     private
+
+    # A repository the Search index will not return. Terminal after enough
+    # attempts, so it stops consuming a slot in every batch.
+    def miss(repo)
+      if repo.exhausted_attempts?
+        repo.record_enrichment!(status: "abandoned", due_in: nil,
+                                error: "absent_from_search")
+        Ingestion::Log.info("enrich.abandoned", lane: "repository", id: repo.id,
+                            attempts: repo.fetch_attempts)
+      else
+        repo.record_enrichment!(status: "pending", due_in: repo.failure_backoff,
+                                error: "absent_from_search")
+      end
+    end
 
     def apply(repo, item)
       repo.record_enrichment!(status: "fetched", due_in: Repository::TTL, **{

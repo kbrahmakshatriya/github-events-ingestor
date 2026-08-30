@@ -39,6 +39,37 @@ RSpec.describe "enrichment" do
       expect(r.reload.enrichment_status).to eq("pending")
     end
 
+    context "when a repository is absent from Search (deleted, renamed, private)" do
+      def empty_search
+        allow(client).to receive(:search).and_return(
+          Github::Response.new(status: 200, body: { "items" => [] },
+                               rate_limit: Github::RateLimitSnapshot.new(
+                                 headers: rate_limit_headers(resource: "search", limit: 10, remaining: 5))))
+      end
+
+      # Regression: a 0-second retry made the row immediately re-claimable, and
+      # `seen_count DESC` ordering put the busiest dead repo at the head of the
+      # queue on every sweep -- an unbounded drain on the search budget.
+      it "backs off instead of becoming instantly re-claimable" do
+        r = repo(1, "acme/one")
+        empty_search
+        described_class.new(client: client).call([ r ])
+
+        expect(r.reload.enrichment_due_at).to be > Time.current
+      end
+
+      it "gives up once attempts are exhausted, so it stops consuming a batch slot" do
+        r = repo(1, "acme/one")
+        r.update!(fetch_attempts: Enrichable::MAX_FETCH_ATTEMPTS)
+        empty_search
+        described_class.new(client: client).call([ r ])
+
+        expect(r.reload.enrichment_status).to eq("abandoned")
+        expect(r.enrichment_due_at).to be_nil          # falls out of the partial index
+        expect(Repository.pending_enrichment).to be_empty
+      end
+    end
+
     it "defers without burning the entity's retry budget when throttled" do
       RateLimitState.for!(RateLimitState::SEARCH).update!(remaining: 0, reset_at: 1.minute.from_now)
       r = repo(1, "acme/one")
