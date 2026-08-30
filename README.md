@@ -1,5 +1,7 @@
 # GitHub Push Event Ingestor
 
+[![CI](https://github.com/kbrahmakshatriya/github-events-ingestor/actions/workflows/ci.yml/badge.svg)](https://github.com/kbrahmakshatriya/github-events-ingestor/actions/workflows/ci.yml)
+
 Ingests `PushEvent`s from GitHub's unauthenticated public events feed into PostgreSQL,
 enriches the referenced actors and repositories, and runs unattended under Docker Compose.
 
