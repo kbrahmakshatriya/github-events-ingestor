@@ -19,7 +19,8 @@ rescue ActiveRecord::PendingMigrationError => e
 end
 
 RSpec.configure do |config|
-  config.fixture_paths = [ Rails.root.join("spec/fixtures") ]
+  # No Rails YAML fixtures: entities are built by spec/support/builders.rb, and
+  # recorded GitHub payloads live in db/fixtures/github for the app itself.
   config.use_transactional_fixtures = true   # database_cleaner is not needed
   config.infer_spec_type_from_file_location!
   config.filter_rails_from_backtrace!

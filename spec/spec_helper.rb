@@ -44,6 +44,12 @@ RSpec.configure do |config|
   # triggering implicit auto-inclusion in groups with matching metadata.
   config.shared_context_metadata_behavior = :apply_to_host_groups
 
+  # Random order, seeded and reproducible via --seed. This suite shares
+  # singleton rows (rate_limit_states, feed_cursors), so order dependencies are
+  # a real risk and must fail loudly rather than hide behind file order.
+  config.order = :random
+  Kernel.srand config.seed
+
 # The settings below are suggested to provide a good initial experience
 # with RSpec, but feel free to customize to your heart's content.
 =begin
