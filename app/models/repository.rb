@@ -7,7 +7,6 @@ class Repository < ApplicationRecord
   # `search` bucket (10/min), ~10 per request. A search item carries 40 fields --
   # essentially everything /repos/{owner}/{name} gives except subscribers_count
   # and network_count -- so this lane is near-complete and ~140x cheaper.
-  def detail_url = "https://api.github.com/repos/#{full_name}"
-
+  # See Enrichment::RepositoryBatch.
   TTL = 6.hours
 end

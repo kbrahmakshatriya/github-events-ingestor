@@ -12,10 +12,11 @@ development: &multi
   primary:
     <<: *default
     database: <%= ENV.fetch("DATABASE_NAME", "gh_events_ingestor") %>
+  # Schema is loaded from db/queue_schema.rb by name convention; Solid Queue
+  # ships its own tables, so there is no queue migrations directory.
   queue:
     <<: *default
     database: <%= ENV.fetch("DATABASE_NAME", "gh_events_ingestor") %>_queue
-    migrations_paths: db/queue_migrate
 
 production: *multi
 

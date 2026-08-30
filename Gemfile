@@ -18,11 +18,13 @@ group :development, :test do
   gem "rubocop-rails-omakase", require: false
 end
 
-# NOTE: rspec/webmock/factory_bot are intentionally NOT in a `group :test` that gets
-# excluded at build time -- one image serves web, jobs, ingest AND test, so
-# BUNDLE_WITHOUT must never drop them. See DESIGN.md.
+# NOTE: rspec/webmock are intentionally NOT in a `group :test` that gets excluded
+# at build time -- one image serves web, jobs, ingest AND test, so BUNDLE_WITHOUT
+# must never drop them. See DESIGN.md.
+#
+# No factory_bot: natural GitHub ids as primary keys make factories more ceremony
+# than value here. See spec/support/builders.rb.
 group :development, :test do
   gem "rspec-rails", "~> 8.0"
   gem "webmock", "~> 3.24"
-  gem "factory_bot_rails", "~> 6.4"
 end

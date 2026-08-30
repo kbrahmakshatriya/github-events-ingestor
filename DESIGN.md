@@ -79,7 +79,8 @@ construction.
 `RateLimit::Governor` is a reserve-then-reconcile arbiter over one locked row per bucket.
 GitHub's headers are authoritative and are read after *every* response including errors,
 so the governor self-heals after a restart or when another tenant on a shared IP has spent
-budget behind our back. `GET /rate_limit` is free (verified) and is used to resync.
+budget behind our back. `GET /rate_limit` is free (verified), so an operator can resync
+at zero cost — but the ordinary path needs no such call.
 
 Three rules make failure boring:
 

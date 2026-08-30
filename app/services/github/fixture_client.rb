@@ -32,14 +32,10 @@ module Github
       respond(200, body, "core")
     end
 
-    def repository(full_name)
-      body = read("repos/#{full_name.tr('/', '_')}.json") || synthetic_repo(full_name)
-      respond(200, body, "core")
-    end
-
     def search(entity_type, identifiers)
-      file = entity_type == :repository ? "search_repositories.json" : "search_users.json"
-      data = read(file) || { "total_count" => 0, "items" => [] }
+      # Only the repository lane has a recorded corpus; the user lane synthesizes.
+      data = (entity_type == :repository && read("search_repositories.json")) ||
+             { "total_count" => 0, "items" => [] }
       wanted = identifiers.map(&:to_s)
       recorded = data.fetch("items", []).index_by { |i| i["full_name"] || i["login"] }
       # Synthesize anything not in the recorded corpus so fixture mode exercises
@@ -110,11 +106,6 @@ module Github
     def read(rel)
       path = ROOT.join(rel)
       path.exist? ? JSON.parse(path.read) : nil
-    end
-
-    def respond_file(rel, bucket)
-      body = read(rel)
-      body ? respond(200, body, bucket) : respond(404, { "message" => "Not Found" }, bucket)
     end
 
     # Every fixture response spends synthetic budget, including 304s and errors.

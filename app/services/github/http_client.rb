@@ -16,8 +16,6 @@ module Github
       get(url)
     end
 
-    def repository(full_name) = get("#{Github.config.api_root}/repos/#{full_name}")
-
     # Batched enrichment on the SEPARATE `search` bucket. Qualifiers are joined
     # by SPACES, never by "OR" -- an OR-joined qualifier query answers HTTP 422
     # ("Logical operators only apply to text, not to qualifiers").
@@ -28,8 +26,9 @@ module Github
       get("#{Github.config.api_root}#{path}", params: { q: q, per_page: identifiers.size })
     end
 
-    # Free: verified that /rate_limit does not increment `used`. Used to resync
-    # truth after a restart at zero budget cost.
+    # Free: verified that /rate_limit does not increment `used`, so budget can be
+    # resynced at zero cost. Available for an operator resync; the governor
+    # normally self-heals from the headers on every ordinary response.
     def rate_limit = get("#{Github.config.api_root}/rate_limit")
 
     private

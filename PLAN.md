@@ -4,7 +4,7 @@ How the work was broken down and what shipped. Mirrored as GitHub issues by
 [`scripts/seed-github-project.sh`](scripts/seed-github-project.sh).
 
 **Status: shipped.** 972 events ingested from the live API during development,
-876 repositories and 122 actors enriched, 67 specs green, all three reviewer
+876 repositories and 122 actors enriched, 119 specs green, all three reviewer
 commands verified from a clean checkout.
 
 ## Labels
@@ -88,9 +88,12 @@ insert with `RETURNING` → bump `seen_count` **from returned rows only**, which
 makes the counter idempotent. `uniq` guard before upserts. Session advisory lock.
 
 **#10 Extension D — Testing strategy** · `extension` `testing`
-67 examples, no network. Unit: parsing and every rejection path, header parsing, budget
-decisions (including that a 304 is charged), lease/priority semantics. Integration: full
-cycles through `200 → 304 → 403 → malformed`, asserting no exception escapes.
+119 examples, random order, no network. Unit: parsing and every rejection path, header
+parsing, budget decisions (including that a 304 is charged), lease/priority semantics,
+and the live transport against WebMock (transient-error mapping, `If-None-Match`,
+space-joined search qualifiers). Integration: full cycles through
+`200 → 304 → 403 → malformed`, the whole shipped `scenario.yml` demo path, and the four
+HTTP endpoints — asserting no exception escapes.
 
 **#11 README and design brief** · `docs`
 
@@ -98,6 +101,30 @@ cycles through `200 → 304 → 403 → malformed`, asserting no exception escap
 The one slice that would pay: avatars come from a CDN that returns **no** rate-limit
 headers, so they're free of the API budget. Everything else adds a container and another
 way for a clean checkout to fail, for no insight this submission doesn't already show.
+
+## Post-audit hardening
+
+A review pass against the exercise brief found three things worth fixing, all now done.
+
+- **Repositories absent from Search re-claimed forever.** The unmatched branch set a
+  0-second retry and pointed at a "core detail lane" that does not exist, so a deleted
+  or renamed repo was re-claimed every sweep — and `seen_count DESC` ordering put the
+  busiest dead repo at the head of the queue. Now backs off and abandons at
+  `MAX_FETCH_ATTEMPTS`, like the actor lane always did.
+- **Events whose id would not parse were dropped from `raw_events`** — precisely the
+  payloads audit exists for. The row builder keyed on a parsed id; it now carries each
+  event with its own parse result. `github_event_id` is nullable with a partial unique
+  index, so unidentifiable payloads survive.
+- **Testing gaps behind a good testing story.** `Github::HttpClient` (the only class
+  touching the network), `Enrichment::Sweep` (the budget-spending coordinator), all four
+  endpoints and the shipped `scenario.yml` demo path had no coverage; WebMock was a
+  declared dependency used only as a net blocker. 67 → 119 examples, now random-ordered.
+
+Also: removed a committed `config/master.key`, deleted generator leftovers whose gems
+were never in the Gemfile (`bin/brakeman`, `bin/bundler-audit`, `bin/thrust`), dropped
+the unused `factory_bot_rails`, wired the documented startup budget-feasibility check
+into an initializer, and corrected a README log line that named an event
+(`poll.response`) the code never emits.
 
 ## Open follow-ups
 

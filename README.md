@@ -10,7 +10,7 @@ Rails 8 (API-only) · PostgreSQL 17 · Solid Queue (no Redis) · no GitHub token
 ```bash
 docker compose up --build          # db, migrate, web, jobs
 docker compose run --rm ingest     # one ingestion cycle, inline, with a summary
-docker compose run --rm test       # RSpec (67 examples, no network required)
+docker compose run --rm test       # RSpec (119 examples, no network required)
 ```
 
 Nothing else is needed — no `.env`, no `--profile` flag, no host Ruby.
@@ -55,7 +55,7 @@ discipline working. To poll anyway: `docker compose run --rm -e FORCE=1 ingest`.
 
 ```
 {"event":"poll.tick"}
-{"event":"poll.response","status":200,"rate_limit":{"remaining":58}}
+{"event":"poll.request","url":"/events","etag_present":true}
 {"event":"ingest.batch","events_seen":100,"push_events":96,"inserted":96,"duplicates":0}
 {"event":"enrich.batch","lane":"repository","requested":10,"applied":10}
 {"event":"poll.skipped","reason":"interval_not_elapsed","seconds_remaining":241}
@@ -152,7 +152,20 @@ cursor. See [DESIGN.md](DESIGN.md) for why there is no high-water-mark cursor.
 docker compose run --rm test
 ```
 
-67 examples covering event parsing and every rejection path, rate-limit header parsing,
-budget decisions (including that a 304 is charged), the leased claim query, idempotent
-replay, and full ingestion cycles through `200 → 304 → 403 → malformed`.
+119 examples, run in random order, covering:
+
+- **Parsing** — every rejection path, schema drift, legacy payloads.
+- **Budget** — header parsing, governor decisions (including that a 304 is charged),
+  the reserve floors that stop enrichment starving the poller.
+- **HTTP** — the live transport against WebMock: timeout/connection-failure mapping,
+  `If-None-Match`, unparseable bodies, and that search qualifiers are space-joined
+  and never `OR`-joined.
+- **Idempotency** — replay skips rather than overwrites, `seen_count` bumped only
+  from newly inserted rows, id-less malformed events still retained for audit.
+- **Enrichment** — the leased claim query, batch binding by immutable id, and
+  backoff-then-abandon for repositories Search will never return.
+- **End to end** — the full `scenario.yml` demo path (`200 → 200 → overlapping →
+  malformed → 403 → recovery`), so the path a reviewer runs is itself a test.
+- **API** — all four endpoints, including limit clamping and the 404 path.
+
 `WebMock.disable_net_connect!` means the suite never touches the network.
