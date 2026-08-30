@@ -15,3 +15,7 @@
 /spec/examples.txt
 /coverage
 .DS_Store
+
+# Never commit the credentials key. Nothing in this app reads Rails credentials
+# (SECRET_KEY_BASE comes from the environment), so both files are simply absent.
+/config/master.key
