@@ -1,0 +1,18 @@
+# A cheap tick whose decision lives in the DB: PollFeedJob reads
+# feed_cursors.next_poll_at and returns with zero HTTP requests if it hasn't
+# elapsed. A self-rescheduling chain would die permanently on one failure; a
+# tick is restart-safe by construction.
+default: &default
+  poll_github_events:
+    class: PollFeedJob
+    schedule: every minute
+  sweep_enrichment:
+    class: EnrichmentSweepJob
+    schedule: every minute
+  prune_old_data:
+    class: PruneJob
+    schedule: every day at 3:30am
+
+development: *default
+production: *default
+test: {}
