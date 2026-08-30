@@ -1,0 +1,11 @@
+# Drives which response the Nth call returns -- that is what makes fixture mode
+# deterministic rather than merely offline. One `docker compose up` walks the
+# reviewer through the whole state machine in a few minutes.
+events:
+  - file: events_page_1.json            # happy path: 100 events, 96 PushEvent
+  - file: events_page_2.json            # all-new ids, as live polling behaves
+  - file: events_page_3_overlapping.json # 50% repeats -> proves idempotency
+  - file: events_malformed.json         # every rejection path, run still succeeds
+  - status: 403                          # rate-limited -> governor backs off
+    retry_after: 60
+  - file: events_page_1.json            # recovery
